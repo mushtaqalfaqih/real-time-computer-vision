@@ -2,6 +2,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, Dict, Iterable, List
 
 from app.core.detector import BaseDetector, Detection
+from app.core.line_counter import CountingLine, LineCounter
 from app.core.roi import RegionOfInterest
 from app.core.telemetry import PerformanceMonitor
 from app.core.tracker_counter import ObjectTrackerCounter, TrackedObject
@@ -17,6 +18,8 @@ class FrameAnalysisResult:
     latency_ms: float
     fps: float
     rolling_fps: float
+    line_in: int = 0
+    line_out: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -29,11 +32,13 @@ class VisionPipeline:
         roi: RegionOfInterest | None = None,
         iou_threshold: float = 0.3,
         window_size: int = 30,
+        counting_line: CountingLine | None = None,
     ) -> None:
         self.detector = detector
         self.roi = roi
         self.tracker_counter = ObjectTrackerCounter(iou_threshold=iou_threshold, roi=roi)
         self.monitor = PerformanceMonitor(window_size=window_size)
+        self.line_counter = LineCounter(counting_line) if counting_line is not None else None
         self._frame_index = 0
         self._last_result: FrameAnalysisResult | None = None
 
@@ -41,6 +46,8 @@ class VisionPipeline:
         t0 = self.monitor.start_frame()
         raw_detections = detections if detections is not None else self.detector.detect(frame)
         tracked: List[TrackedObject] = self.tracker_counter.update(raw_detections)
+        if self.line_counter is not None:
+            self.line_counter.update(tracked)
         metrics = self.monitor.end_frame(t0)
 
         self._frame_index += 1
@@ -64,6 +71,8 @@ class VisionPipeline:
             latency_ms=metrics.latency_ms,
             fps=metrics.fps,
             rolling_fps=metrics.rolling_fps,
+            line_in=self.line_counter.in_count if self.line_counter else 0,
+            line_out=self.line_counter.out_count if self.line_counter else 0,
         )
         self._last_result = result
         return result
@@ -83,6 +92,8 @@ class VisionPipeline:
                 "latency_ms": 0.0,
                 "fps": 0.0,
                 "rolling_fps": 0.0,
+                "line_in": 0,
+                "line_out": 0,
                 "average_latency_ms": self.monitor.average_latency_ms,
             }
         data = self._last_result.to_dict()

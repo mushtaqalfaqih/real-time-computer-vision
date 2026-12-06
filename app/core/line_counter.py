@@ -1,0 +1,59 @@
+from typing import Dict, List, Optional, Set, Tuple
+
+from app.core.tracker_counter import TrackedObject
+
+Point = Tuple[float, float]
+
+
+class CountingLine:
+    """Directed line segment. Moving from its negative side to its positive side is 'in'."""
+
+    def __init__(self, start: Point, end: Point) -> None:
+        self.start = start
+        self.end = end
+
+    def side(self, p: Point) -> float:
+        (ax, ay), (bx, by) = self.start, self.end
+        return (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
+
+    def crossing(self, prev: Point, curr: Point) -> Optional[str]:
+        s_prev, s_curr = self.side(prev), self.side(curr)
+        if s_prev * s_curr >= 0:
+            return None
+        # the movement segment must also straddle the line segment, not just its infinite extension
+        move = CountingLine(prev, curr)
+        if move.side(self.start) * move.side(self.end) >= 0:
+            return None
+        return "in" if s_prev < 0 else "out"
+
+
+def bbox_center(bbox) -> Point:
+    x1, y1, x2, y2 = bbox
+    return ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
+
+
+class LineCounter:
+    """Counts each track ID once, on its first crossing, as 'in' or 'out'."""
+
+    def __init__(self, line: CountingLine) -> None:
+        self.line = line
+        self._last_centers: Dict[int, Point] = {}
+        self._crossed_ids: Set[int] = set()
+        self.in_count = 0
+        self.out_count = 0
+
+    def update(self, tracks: List[TrackedObject]) -> None:
+        for track in tracks:
+            center = bbox_center(track.bbox)
+            prev = self._last_centers.get(track.track_id)
+            self._last_centers[track.track_id] = center
+            if prev is None or track.track_id in self._crossed_ids:
+                continue
+            direction = self.line.crossing(prev, center)
+            if direction is None:
+                continue
+            self._crossed_ids.add(track.track_id)
+            if direction == "in":
+                self.in_count += 1
+            else:
+                self.out_count += 1
