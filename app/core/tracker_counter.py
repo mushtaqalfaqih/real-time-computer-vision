@@ -15,6 +15,10 @@ class TrackedObject:
     counted: bool
 
 
+def _center(bbox: BoundingBox) -> Tuple[float, float]:
+    return ((bbox[0] + bbox[2]) / 2.0, (bbox[1] + bbox[3]) / 2.0)
+
+
 def compute_iou(box_a: BoundingBox, box_b: BoundingBox) -> float:
     ax1, ay1, ax2, ay2 = box_a
     bx1, by1, bx2, by2 = box_b
@@ -39,8 +43,14 @@ def compute_iou(box_a: BoundingBox, box_b: BoundingBox) -> float:
 class ObjectTrackerCounter:
     """Associates detections across frames via IoU and counts unique tracks inside an optional ROI."""
 
-    def __init__(self, iou_threshold: float = 0.3, roi: RegionOfInterest | None = None) -> None:
+    def __init__(
+        self,
+        iou_threshold: float = 0.3,
+        roi: RegionOfInterest | None = None,
+        max_center_distance: float = 1.0,
+    ) -> None:
         self.iou_threshold = iou_threshold
+        self.max_center_distance = max_center_distance
         self.roi = roi
         self._next_track_id = 1
         self._active_tracks: Dict[int, TrackedObject] = {}
@@ -62,6 +72,11 @@ class ObjectTrackerCounter:
                 if score >= best_iou:
                     best_iou = score
                     best_id = tid
+
+            if best_id is None and self.max_center_distance > 0:
+                best_id = self._nearest_by_center(det, used_track_ids)
+                if best_id is not None:
+                    used_track_ids.add(best_id)
 
             if best_id is None:
                 track_id = self._next_track_id
@@ -87,6 +102,22 @@ class ObjectTrackerCounter:
             updated_tracks.append(tracked)
 
         return updated_tracks
+
+    def _nearest_by_center(self, det: Detection, used: Set[int]) -> int | None:
+        cx, cy = _center(det.bbox)
+        diag = ((det.bbox[2] - det.bbox[0]) ** 2 + (det.bbox[3] - det.bbox[1]) ** 2) ** 0.5
+        limit = self.max_center_distance * diag
+        best_id: int | None = None
+        best_dist = limit
+        for tid, track in self._active_tracks.items():
+            if tid in used or track.class_name != det.class_name:
+                continue
+            tx, ty = _center(track.bbox)
+            dist = ((cx - tx) ** 2 + (cy - ty) ** 2) ** 0.5
+            if dist <= best_dist:
+                best_dist = dist
+                best_id = tid
+        return best_id
 
     @property
     def total_counted(self) -> int:
