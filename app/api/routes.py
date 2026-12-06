@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from app.core.detector import Detection, StaticDetectionsDetector
-from app.core.line_counter import parse_counting_line
+from app.core.line_counter import parse_counting_line, parse_counting_lines
 from app.core.pipeline import VisionPipeline
 from app.core.roi import RegionOfInterest
 
@@ -28,6 +28,7 @@ DEFAULT_PIPELINE = VisionPipeline(
     ),
     roi=DEFAULT_ROI,
     counting_line=parse_counting_line(os.environ.get("COUNTING_LINE")),
+    counting_lines=parse_counting_lines(os.environ.get("COUNTING_LINES")),
 )
 
 
@@ -63,9 +64,10 @@ def handle_api_request(
         try:
             data = json.loads(body.decode("utf-8")) if body else {}
             line = parse_counting_line(data.get("line"))
+            lines = parse_counting_lines(data.get("lines"))
         except (ValueError, TypeError, AttributeError):
-            return 400, "application/json; charset=utf-8", json.dumps({"error": "Invalid line, use x1,y1,x2,y2"})
-        pipeline.reset(counting_line=line)
+            return 400, "application/json; charset=utf-8", json.dumps({"error": "Invalid line(s), use name:x1,y1,x2,y2;..."})
+        pipeline.reset(counting_line=line, counting_lines=lines)
         return 200, "application/json; charset=utf-8", json.dumps({"status": "reset"})
 
     if upper_method == "GET" and clean_path == "/metrics":

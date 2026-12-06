@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, Iterable, List
 
 from app.core.detector import BaseDetector, Detection
@@ -20,6 +20,7 @@ class FrameAnalysisResult:
     rolling_fps: float
     line_in: int = 0
     line_out: int = 0
+    lines: Dict[str, Dict[str, int]] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -33,6 +34,7 @@ class VisionPipeline:
         iou_threshold: float = 0.3,
         window_size: int = 30,
         counting_line: CountingLine | None = None,
+        counting_lines: Dict[str, CountingLine] | None = None,
     ) -> None:
         self.detector = detector
         self.roi = roi
@@ -40,14 +42,25 @@ class VisionPipeline:
         self._window_size = window_size
         self.tracker_counter = ObjectTrackerCounter(iou_threshold=iou_threshold, roi=roi)
         self.monitor = PerformanceMonitor(window_size=window_size)
-        self.line_counter = LineCounter(counting_line) if counting_line is not None else None
+        self.line_counters = self._make_counters(counting_line, counting_lines)
         self._frame_index = 0
         self._last_result: FrameAnalysisResult | None = None
 
-    def reset(self, counting_line: CountingLine | None = None) -> None:
+    @staticmethod
+    def _make_counters(counting_line, counting_lines) -> Dict[str, LineCounter]:
+        lines: Dict[str, CountingLine] = dict(counting_lines or {})
+        if counting_line is not None:
+            lines.setdefault("default", counting_line)
+        return {name: LineCounter(line) for name, line in lines.items()}
+
+    def reset(
+        self,
+        counting_line: CountingLine | None = None,
+        counting_lines: Dict[str, CountingLine] | None = None,
+    ) -> None:
         self.tracker_counter = ObjectTrackerCounter(iou_threshold=self._iou_threshold, roi=self.roi)
         self.monitor = PerformanceMonitor(window_size=self._window_size)
-        self.line_counter = LineCounter(counting_line) if counting_line is not None else None
+        self.line_counters = self._make_counters(counting_line, counting_lines)
         self._frame_index = 0
         self._last_result = None
 
@@ -55,8 +68,8 @@ class VisionPipeline:
         t0 = self.monitor.start_frame()
         raw_detections = detections if detections is not None else self.detector.detect(frame)
         tracked: List[TrackedObject] = self.tracker_counter.update(raw_detections)
-        if self.line_counter is not None:
-            self.line_counter.update(tracked)
+        for counter in self.line_counters.values():
+            counter.update(tracked)
         metrics = self.monitor.end_frame(t0)
 
         self._frame_index += 1
@@ -80,8 +93,9 @@ class VisionPipeline:
             latency_ms=metrics.latency_ms,
             fps=metrics.fps,
             rolling_fps=metrics.rolling_fps,
-            line_in=self.line_counter.in_count if self.line_counter else 0,
-            line_out=self.line_counter.out_count if self.line_counter else 0,
+            line_in=sum(c.in_count for c in self.line_counters.values()),
+            line_out=sum(c.out_count for c in self.line_counters.values()),
+            lines={n: {"in": c.in_count, "out": c.out_count} for n, c in self.line_counters.items()},
         )
         self._last_result = result
         return result
@@ -103,6 +117,7 @@ class VisionPipeline:
                 "rolling_fps": 0.0,
                 "line_in": 0,
                 "line_out": 0,
+                "lines": {},
                 "average_latency_ms": self.monitor.average_latency_ms,
             }
         data = self._last_result.to_dict()

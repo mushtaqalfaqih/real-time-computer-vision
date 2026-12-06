@@ -26,6 +26,7 @@ td:nth-child(2),td:nth-child(3){direction:ltr;text-align:center}
 <div class="stat">أجسام فريدة <b id="sTotal">0</b></div>
 <div class="stat">FPS <b id="sFps">0</b></div>
 </div>
+<p id="sLines" dir="ltr"></p>
 <canvas id="cv" width="640" height="480"></canvas>
 <div>
 <button id="bTest">▶ اختبار تلقائي</button>
@@ -35,6 +36,7 @@ td:nth-child(2),td:nth-child(3){direction:ltr;text-align:center}
 <div>
 <input id="line" value="0,240,640,240" dir="ltr" size="18">
 <button id="bLine">تطبيق الخط</button>
+<button id="bTwo">خطّان</button>
 </div>
 <p id="msg">اسحب بإصبعك على اللوحة لإنشاء جسم (كل سحبة تجربة جديدة).</p>
 <table id="tbl"><tr><th>السيناريو</th><th>المتوقع (دخول / خروج)</th><th>الفعلي</th><th></th></tr></table>
@@ -43,17 +45,25 @@ td:nth-child(2),td:nth-child(3){direction:ltr;text-align:center}
 var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 var $=function(id){return document.getElementById(id)};
 var lineStr='0,240,640,240',boxes=[],busy=false,stop=false;
+var COLORS=['#f44','#fc0','#c6f','#0fc'];
+function parseLines(s){
+ return s.split(';').map(function(t,i){
+  t=t.trim();var n='line'+(i+1),k=t.indexOf(':');
+  if(k>0){n=t.slice(0,k).trim();t=t.slice(k+1)}
+  return {n:n,p:t.split(',').map(Number)};
+ }).filter(function(o){return o.p.length==4&&!o.p.some(isNaN)});
+}
 function draw(){
- ctx.clearRect(0,0,640,480);
- var p=lineStr.split(',').map(Number);
- if(p.length==4&&!p.some(isNaN)){
-  ctx.strokeStyle='#f44';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[2],p[3]);ctx.stroke();
+ ctx.clearRect(0,0,640,480);ctx.font='14px sans-serif';ctx.lineWidth=3;
+ parseLines(lineStr).forEach(function(o,i){
+  var p=o.p,c=COLORS[i%4];
+  ctx.strokeStyle=c;ctx.fillStyle=c;
+  ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[2],p[3]);ctx.stroke();
   var mx=(p[0]+p[2])/2,my=(p[1]+p[3])/2,nx=-(p[3]-p[1]),ny=p[2]-p[0],l=Math.hypot(nx,ny)||1;
   nx/=l;ny/=l;
-  ctx.strokeStyle='#4f4';ctx.fillStyle='#4f4';ctx.font='14px sans-serif';
-  ctx.beginPath();ctx.moveTo(mx,my);ctx.lineTo(mx+nx*45,my+ny*45);ctx.stroke();
-  ctx.fillText('in',mx+nx*52-6,my+ny*52+4);
- }
+  ctx.beginPath();ctx.moveTo(mx,my);ctx.lineTo(mx+nx*30,my+ny*30);ctx.stroke();
+  ctx.fillText(o.n+' in',mx+nx*34-10,my+ny*34+4);
+ });
  boxes.forEach(function(b){
   var x=b.bbox[0],y=b.bbox[1],w=b.bbox[2]-x,h=b.bbox[3]-y;
   ctx.strokeStyle=b.class_name=='car'?'#fa0':'#0cf';ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=2;
@@ -67,12 +77,13 @@ function show(r){
  if(r.tracks)boxes=r.tracks;
  $('sIn').textContent=r.line_in;$('sOut').textContent=r.line_out;
  $('sTotal').textContent=r.total_counted;$('sFps').textContent=Math.round(r.rolling_fps);
- $('raw').textContent=JSON.stringify(r);draw();
+ $('raw').textContent=JSON.stringify(r);
+ $('sLines').textContent=Object.keys(r.lines||{}).map(function(k){return k+': in '+r.lines[k].in+' out '+r.lines[k].out}).join('  |  ');draw();
 }
 function sendFrame(d){return post('/process-frame',{detections:d}).then(function(r){show(r);return r})}
-function setLine(s){return post('/config',{line:s}).then(function(r){
+function setLine(s){return post('/config',{lines:s}).then(function(r){
  if(r.error){$('msg').textContent='خطأ: '+r.error;return r}
- lineStr=s;$('line').value=s;boxes=[];
+ lineStr=s;$('line').value=s;boxes=[];$('sLines').textContent='';
  ['sIn','sOut','sTotal','sFps'].forEach(function(i){$(i).textContent=0});draw();return r})}
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
 function det(c,x,y){return {class_name:c,confidence:0.9,bbox:[x-30,y-30,x+30,y+30]}}
@@ -116,6 +127,7 @@ cv.addEventListener('pointerdown',function(e){
 cv.addEventListener('pointermove',function(e){if(!drag)return;var p=pt(e);drag.x=p[0];drag.y=p[1];pushDrag()});
 cv.addEventListener('pointerup',function(){drag=null});
 $('bTest').onclick=runTest;
+$('bTwo').onclick=function(){setLine('entrance:0,160,640,160;exit:0,320,640,320')};
 $('bStop').onclick=function(){stop=true};
 $('bLine').onclick=function(){setLine($('line').value.trim()).then(function(r){if(!r.error)$('msg').textContent='تم تطبيق الخط وتصفير العدّادات'})};
 window.onunhandledrejection=function(){$('msg').textContent='تعذّر الاتصال بالخادم'};

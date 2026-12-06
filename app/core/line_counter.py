@@ -72,3 +72,26 @@ def parse_counting_line(value: Optional[str]) -> Optional[CountingLine]:
     if (x1, y1) == (x2, y2):
         raise ValueError("COUNTING_LINE start and end must differ")
     return CountingLine((x1, y1), (x2, y2))
+
+
+def parse_counting_lines(value: Optional[str]) -> Dict[str, CountingLine]:
+    """Parse 'name:x1,y1,x2,y2;name2:...'. Unnamed entries are called line1, line2, ..."""
+    lines: Dict[str, CountingLine] = {}
+    if not value or not value.strip():
+        return lines
+    for i, part in enumerate(value.split(";")):
+        part = part.strip()
+        if not part:
+            continue
+        name = f"line{i + 1}"
+        if ":" in part:
+            name, part = (x.strip() for x in part.split(":", 1))
+            if not name:
+                raise ValueError("line name must not be empty")
+        if name in lines:
+            raise ValueError(f"duplicate line name: {name}")
+        line = parse_counting_line(part)
+        if line is None:
+            raise ValueError(f"line {name} has no coordinates")
+        lines[name] = line
+    return lines
