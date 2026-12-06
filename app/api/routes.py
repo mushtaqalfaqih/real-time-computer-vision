@@ -54,8 +54,8 @@ def handle_api_request(
         )
         return 200, "text/html; charset=utf-8", html
 
-    if upper_method == "GET" and clean_path == "/demo":
-        page = Path(__file__).resolve().parent.parent / "web" / "demo.html"
+    if upper_method == "GET" and clean_path in ("/demo", "/live"):
+        page = Path(__file__).resolve().parent.parent / "web" / (clean_path[1:] + ".html")
         if not page.is_file():
             return 404, "application/json; charset=utf-8", json.dumps({"error": "demo page missing"})
         return 200, "text/html; charset=utf-8", page.read_text(encoding="utf-8")
@@ -65,9 +65,16 @@ def handle_api_request(
             data = json.loads(body.decode("utf-8")) if body else {}
             line = parse_counting_line(data.get("line"))
             lines = parse_counting_lines(data.get("lines"))
-        except (ValueError, TypeError, AttributeError):
+            roi = None
+            size = data.get("size")
+            if size is not None:
+                w, h = float(size[0]), float(size[1])
+                if w <= 0 or h <= 0:
+                    raise ValueError("size must be positive")
+                roi = RegionOfInterest(name="frame", polygon=[(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)])
+        except (ValueError, TypeError, AttributeError, IndexError):
             return 400, "application/json; charset=utf-8", json.dumps({"error": "Invalid line(s), use name:x1,y1,x2,y2;..."})
-        pipeline.reset(counting_line=line, counting_lines=lines)
+        pipeline.reset(counting_line=line, counting_lines=lines, roi=roi)
         return 200, "application/json; charset=utf-8", json.dumps({"status": "reset"})
 
     if upper_method == "GET" and clean_path == "/metrics":

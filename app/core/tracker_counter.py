@@ -48,9 +48,12 @@ class ObjectTrackerCounter:
         iou_threshold: float = 0.3,
         roi: RegionOfInterest | None = None,
         max_center_distance: float = 1.0,
+        max_age: int = 15,
     ) -> None:
         self.iou_threshold = iou_threshold
         self.max_center_distance = max_center_distance
+        self.max_age = max_age
+        self._missed: Dict[int, int] = {}
         self.roi = roi
         self._next_track_id = 1
         self._active_tracks: Dict[int, TrackedObject] = {}
@@ -85,6 +88,7 @@ class ObjectTrackerCounter:
                 track_id = best_id
                 used_track_ids.add(track_id)
 
+            used_track_ids.add(track_id)
             in_roi = self.roi.contains_bbox(det.bbox) if self.roi is not None else True
             if in_roi and track_id not in self._counted_ids:
                 self._counted_ids.add(track_id)
@@ -100,6 +104,15 @@ class ObjectTrackerCounter:
             )
             self._active_tracks[track_id] = tracked
             updated_tracks.append(tracked)
+
+        for tid in list(self._active_tracks):
+            if tid in used_track_ids:
+                self._missed[tid] = 0
+            else:
+                self._missed[tid] = self._missed.get(tid, 0) + 1
+                if self.max_age >= 0 and self._missed[tid] > self.max_age:
+                    del self._active_tracks[tid]
+                    del self._missed[tid]
 
         return updated_tracks
 

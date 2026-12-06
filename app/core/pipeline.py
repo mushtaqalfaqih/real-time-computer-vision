@@ -57,7 +57,10 @@ class VisionPipeline:
         self,
         counting_line: CountingLine | None = None,
         counting_lines: Dict[str, CountingLine] | None = None,
+        roi: RegionOfInterest | None = None,
     ) -> None:
+        if roi is not None:
+            self.roi = roi
         self.tracker_counter = ObjectTrackerCounter(iou_threshold=self._iou_threshold, roi=self.roi)
         self.monitor = PerformanceMonitor(window_size=self._window_size)
         self.line_counters = self._make_counters(counting_line, counting_lines)

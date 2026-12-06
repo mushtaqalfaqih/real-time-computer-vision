@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>عدّ مباشر</title>
+<style>
+body{font-family:sans-serif;margin:8px;background:#111;color:#eee}
+.wrap{position:relative;max-width:640px;background:#000}
+video,canvas{width:100%;display:block}
+canvas{position:absolute;left:0;top:0;touch-action:none}
+button,input{font-size:15px;padding:6px;margin:2px}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.stat{background:#222;padding:6px 10px;border-radius:6px}
+.stat b{font-size:20px}
+</style>
+</head>
+<body>
+<h3>عدّ مباشر من الكاميرا أو فيديو</h3>
+<div class="stats">
+<div class="stat">دخول <b id="sIn">0</b></div>
+<div class="stat">خروج <b id="sOut">0</b></div>
+<div class="stat">أجسام فريدة <b id="sTotal">0</b></div>
+<div class="stat">FPS <b id="sFps">0</b></div>
+</div>
+<div class="wrap"><video id="v" playsinline muted></video><canvas id="cv"></canvas></div>
+<div>
+<button id="bCam">📷 الكاميرا</button>
+<input id="file" type="file" accept="video/*">
+<button id="bStop">⏹ إيقاف</button>
+</div>
+<div>
+<button id="bH">خط أفقي</button>
+<button id="bV">خط عمودي</button>
+<button id="bFlip">عكس الاتجاه</button>
+</div>
+<div>الأصناف: <input id="cls" value="person,car,truck,bus,motorcycle,bicycle" dir="ltr" size="30"></div>
+<p id="msg">اضغط «الكاميرا» أو اختر فيديو. لخط مخصص اضغط نقطتين على الصورة.</p>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+<script>
+var $=function(i){return document.getElementById(i)};
+var video=$('v'),cv=$('cv'),ctx=cv.getContext('2d');
+var model=null,running=false,token=0,lineArr=null,tracks=[],taps=[];
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function post(path,obj){return fetch(path,{method:'POST',body:JSON.stringify(obj)}).then(function(r){return r.json()})}
+function applyLine(){
+ return post('/config',{lines:'main:'+lineArr.join(','),size:[cv.width,cv.height]}).then(function(r){
+  if(r.error)$('msg').textContent='خطأ: '+r.error;
+  tracks=[];['sIn','sOut','sTotal'].forEach(function(i){$(i).textContent=0});draw();
+ });
+}
+function setLine(a){lineArr=a.map(function(v){return Math.round(v)});return applyLine()}
+function draw(){
+ var w=cv.width,fs=Math.max(14,Math.round(w/45));
+ ctx.clearRect(0,0,w,cv.height);ctx.font=fs+'px sans-serif';ctx.lineWidth=Math.max(2,fs/5);
+ if(lineArr){
+  var p=lineArr;ctx.strokeStyle='#f44';
+  ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[2],p[3]);ctx.stroke();
+  var mx=(p[0]+p[2])/2,my=(p[1]+p[3])/2,nx=-(p[3]-p[1]),ny=p[2]-p[0],l=Math.hypot(nx,ny)||1;
+  nx/=l;ny/=l;ctx.strokeStyle='#4f4';ctx.fillStyle='#4f4';
+  ctx.beginPath();ctx.moveTo(mx,my);ctx.lineTo(mx+nx*fs*2.5,my+ny*fs*2.5);ctx.stroke();
+  ctx.fillText('in',mx+nx*fs*3,my+ny*fs*3+fs/3);
+ }
+ tracks.forEach(function(b){
+  var x=b.bbox[0],y=b.bbox[1];
+  ctx.strokeStyle=ctx.fillStyle=b.counted?'#0cf':'#fa0';
+  ctx.strokeRect(x,y,b.bbox[2]-x,b.bbox[3]-y);ctx.fillText('#'+b.track_id+' '+b.class_name,x,y-4);
+ });
+ taps.forEach(function(t){ctx.fillStyle='#ff0';ctx.beginPath();ctx.arc(t[0],t[1],fs/2,0,7);ctx.fill()});
+}
+function show(r){
+ if(r.error){$('msg').textContent='خطأ: '+r.error;return}
+ tracks=r.tracks||[];
+ $('sIn').textContent=r.line_in;$('sOut').textContent=r.line_out;$('sTotal').textContent=r.total_counted;
+}
+function stopAll(){
+ running=false;token++;
+ var s=video.srcObject;if(s){s.getTracks().forEach(function(t){t.stop()})}
+ video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
+}
+async function start(kind,file){
+ stopAll();var my=token;
+ $('msg').textContent='جارٍ تحميل نموذج الكشف (أول مرة فقط)…';
+ if(!model)model=await cocoSsd.load();
+ if(my!=token)return;
+ if(kind=='cam'){video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}
+ else{video.src=URL.createObjectURL(file)}
+ await new Promise(function(r){if(video.readyState>=1)r();else video.onloadedmetadata=r});
+ if(my!=token)return;
+ if(kind!='cam')video.playbackRate=0.5;
+ await video.play();
+ var w=video.videoWidth,h=video.videoHeight;
+ cv.width=w;cv.height=h;taps=[];
+ await setLine([0,h/2,w,h/2]);
+ running=true;$('msg').textContent='يعمل…';
+ loop(my);
+}
+async function loop(my){
+ var allowed=$('cls').value.split(',').map(function(s){return s.trim()}).filter(Boolean);
+ var last=performance.now(),fps=0;
+ while(running&&my==token){
+  if(video.ended)break;
+  if(video.readyState<2||video.paused){await sleep(60);continue}
+  var preds=await model.detect(video);
+  var dets=preds.filter(function(p){return p.score>=0.5&&(!allowed.length||allowed.indexOf(p.class)>=0)}).map(function(p){
+   return {class_name:p.class,confidence:p.score,bbox:[p.bbox[0],p.bbox[1],p.bbox[0]+p.bbox[2],p.bbox[1]+p.bbox[3]]};
+  });
+  var r=await post('/process-frame',{detections:dets});
+  if(my!=token)return;
+  show(r);draw();
+  var now=performance.now();fps=0.8*fps+0.2*(1000/(now-last));last=now;
+  $('sFps').textContent=fps.toFixed(1);
+ }
+ if(my==token){running=false;$('msg').textContent='انتهى. دخول '+$('sIn').textContent+' / خروج '+$('sOut').textContent}
+}
+$('bCam').onclick=function(){start('cam')};
+$('file').onchange=function(e){if(e.target.files[0])start('file',e.target.files[0])};
+$('bStop').onclick=function(){stopAll();$('msg').textContent='تم الإيقاف'};
+$('bH').onclick=function(){var w=video.videoWidth,h=video.videoHeight;if(w)setLine([0,h/2,w,h/2])};
+$('bV').onclick=function(){var w=video.videoWidth,h=video.videoHeight;if(w)setLine([w/2,0,w/2,h])};
+$('bFlip').onclick=function(){if(lineArr)setLine([lineArr[2],lineArr[3],lineArr[0],lineArr[1]])};
+cv.addEventListener('pointerdown',function(e){
+ if(!video.videoWidth)return;
+ var r=cv.getBoundingClientRect();
+ taps.push([(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]);
+ if(taps.length==2){var t=taps;taps=[];setLine([t[0][0],t[0][1],t[1][0],t[1][1]]);$('msg').textContent='تم تعيين الخط (بدأ العدّ من جديد)'}
+ else{$('msg').textContent='اضغط النقطة الثانية للخط';draw()}
+});
+window.onunhandledrejection=function(e){$('msg').textContent='خطأ: '+((e.reason&&e.reason.message)||e.reason)};
+</script>
+</body>
+</html>
