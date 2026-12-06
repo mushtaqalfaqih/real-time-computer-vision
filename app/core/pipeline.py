@@ -36,11 +36,20 @@ class VisionPipeline:
     ) -> None:
         self.detector = detector
         self.roi = roi
+        self._iou_threshold = iou_threshold
+        self._window_size = window_size
         self.tracker_counter = ObjectTrackerCounter(iou_threshold=iou_threshold, roi=roi)
         self.monitor = PerformanceMonitor(window_size=window_size)
         self.line_counter = LineCounter(counting_line) if counting_line is not None else None
         self._frame_index = 0
         self._last_result: FrameAnalysisResult | None = None
+
+    def reset(self, counting_line: CountingLine | None = None) -> None:
+        self.tracker_counter = ObjectTrackerCounter(iou_threshold=self._iou_threshold, roi=self.roi)
+        self.monitor = PerformanceMonitor(window_size=self._window_size)
+        self.line_counter = LineCounter(counting_line) if counting_line is not None else None
+        self._frame_index = 0
+        self._last_result = None
 
     def process_frame(self, frame: Any = None, detections: List[Detection] | None = None) -> FrameAnalysisResult:
         t0 = self.monitor.start_frame()

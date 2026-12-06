@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from app.core.detector import Detection, StaticDetectionsDetector
@@ -51,6 +52,21 @@ def handle_api_request(
             "</body></html>"
         )
         return 200, "text/html; charset=utf-8", html
+
+    if upper_method == "GET" and clean_path == "/demo":
+        page = Path(__file__).resolve().parent.parent / "web" / "demo.html"
+        if not page.is_file():
+            return 404, "application/json; charset=utf-8", json.dumps({"error": "demo page missing"})
+        return 200, "text/html; charset=utf-8", page.read_text(encoding="utf-8")
+
+    if upper_method == "POST" and clean_path == "/config":
+        try:
+            data = json.loads(body.decode("utf-8")) if body else {}
+            line = parse_counting_line(data.get("line"))
+        except (ValueError, TypeError, AttributeError):
+            return 400, "application/json; charset=utf-8", json.dumps({"error": "Invalid line, use x1,y1,x2,y2"})
+        pipeline.reset(counting_line=line)
+        return 200, "application/json; charset=utf-8", json.dumps({"status": "reset"})
 
     if upper_method == "GET" and clean_path == "/metrics":
         return 200, "application/json; charset=utf-8", json.dumps(pipeline.last_result)
