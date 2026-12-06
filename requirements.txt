@@ -1,0 +1,7 @@
+# Core runtime uses Python 3.10+ standard library for zero-bloat local & Termux testing.
+# Optional production/vision dependencies (desktop/server/Docker):
+# fastapi>=0.110.0
+# uvicorn>=0.29.0
+# opencv-python-headless>=4.9.0
+# torch>=2.2.0
+# ultralytics>=8.2.0
