@@ -45,6 +45,8 @@ class LineCounter:
     def update(self, tracks: List[TrackedObject]) -> None:
         for track in tracks:
             center = bbox_center(track.bbox)
+            if self.line.side(center) == 0:
+                continue  # exactly on the line: keep the last off-line position as reference
             prev = self._last_centers.get(track.track_id)
             self._last_centers[track.track_id] = center
             if prev is None or track.track_id in self._crossed_ids:
