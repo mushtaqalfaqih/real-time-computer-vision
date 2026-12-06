@@ -57,3 +57,16 @@ class LineCounter:
                 self.in_count += 1
             else:
                 self.out_count += 1
+
+
+def parse_counting_line(value: Optional[str]) -> Optional[CountingLine]:
+    """Parse 'x1,y1,x2,y2'. Returns None when empty; raises ValueError when malformed."""
+    if not value or not value.strip():
+        return None
+    parts = [p.strip() for p in value.split(",")]
+    if len(parts) != 4:
+        raise ValueError("COUNTING_LINE must be 'x1,y1,x2,y2'")
+    x1, y1, x2, y2 = (float(p) for p in parts)
+    if (x1, y1) == (x2, y2):
+        raise ValueError("COUNTING_LINE start and end must differ")
+    return CountingLine((x1, y1), (x2, y2))

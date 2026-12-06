@@ -1,7 +1,9 @@
 import json
+import os
 from typing import Any, Dict, List, Tuple
 
 from app.core.detector import Detection, StaticDetectionsDetector
+from app.core.line_counter import parse_counting_line
 from app.core.pipeline import VisionPipeline
 from app.core.roi import RegionOfInterest
 
@@ -24,6 +26,7 @@ DEFAULT_PIPELINE = VisionPipeline(
         ]
     ),
     roi=DEFAULT_ROI,
+    counting_line=parse_counting_line(os.environ.get("COUNTING_LINE")),
 )
 
 
