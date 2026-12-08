@@ -82,7 +82,12 @@ function stopAll(){
 async function start(kind,file){
  stopAll();var my=token;
  $('msg').textContent='جارٍ تحميل نموذج الكشف (أول مرة فقط)…';
- if(!model)model=await cocoSsd.load();
+ if(typeof cocoSsd==='undefined'){$('msg').textContent='تعذّر تحميل مكتبات الكشف من الإنترنت. تحقق من الاتصال ثم أعد تحميل الصفحة.';return}
+ if(!model){
+  var t0=Date.now(),tick=setInterval(function(){$('msg').textContent='جارٍ تحميل نموذج الكشف… '+Math.round((Date.now()-t0)/1000)+' ث'},1000);
+  try{model=await Promise.race([cocoSsd.load(),new Promise(function(_,rej){setTimeout(function(){rej(new Error('انتهت المهلة: تعذّر تحميل النموذج، تحقق من الإنترنت'))},90000)})])}
+  finally{clearInterval(tick)}
+ }
  if(my!=token)return;
  if(kind=='cam'){video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}
  else{video.src=URL.createObjectURL(file)}
