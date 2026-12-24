@@ -36,6 +36,7 @@ button,input{font-size:15px;padding:6px;margin:2px}
 <button id="bCsv">⬇ تنزيل CSV</button> <span id="evN"></span>
 </div>
 <div>أقصى حجم للصندوق (% من الإطار): <input id="maxA" value="25" size="4" dir="ltr"></div>
+<div>خطوة الفيديو بالثواني (0 = تشغيل عادي): <input id="stepS" value="0.2" size="4" dir="ltr"></div>
 <div>الأصناف: <input id="cls" value="person,car,truck,bus,motorcycle,bicycle" dir="ltr" size="30"></div>
 <p id="msg">اضغط «الكاميرا» أو اختر فيديو. لخط مخصص اضغط نقطتين على الصورة.</p>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
@@ -43,8 +44,9 @@ button,input{font-size:15px;padding:6px;margin:2px}
 <script>
 var $=function(i){return document.getElementById(i)};
 var video=$('v'),cv=$('cv'),ctx=cv.getContext('2d');
-var model=null,running=false,token=0,lineArr=null,tracks=[],taps=[];
+var model=null,running=false,token=0,lineArr=null,tracks=[],taps=[],stepMode=false,step=0;
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function seekTo(t){return new Promise(function(res){var d=function(){video.removeEventListener('seeked',d);res()};video.addEventListener('seeked',d);setTimeout(d,3000);video.currentTime=t})}
 function post(path,obj){return fetch(path,{method:'POST',body:JSON.stringify(obj)}).then(function(r){return r.json()})}
 function applyLine(){
  return post('/config',{lines:'main:'+lineArr.join(','),size:[cv.width,cv.height]}).then(function(r){
@@ -96,8 +98,10 @@ async function start(kind,file){
  else{video.src=URL.createObjectURL(file)}
  await new Promise(function(r){if(video.readyState>=1)r();else video.onloadedmetadata=r});
  if(my!=token)return;
- if(kind!='cam')video.playbackRate=0.5;
- await video.play();
+ step=parseFloat($('stepS').value)||0;
+ stepMode=kind!='cam'&&step>0;
+ if(stepMode){await video.play();video.pause();if(video.currentTime>0)await seekTo(0)}
+ else{if(kind!='cam')video.playbackRate=0.5;await video.play()}
  var w=video.videoWidth,h=video.videoHeight;
  cv.width=w;cv.height=h;taps=[];
  await setLine([0,h/2,w,h/2]);
@@ -109,7 +113,7 @@ async function loop(my){
  var last=performance.now(),fps=0;
  while(running&&my==token){
   if(video.ended)break;
-  if(video.readyState<2||video.paused){await sleep(60);continue}
+  if(!stepMode&&(video.readyState<2||video.paused)){await sleep(60);continue}
   var preds=await model.detect(video);
   var dets=preds.filter(function(p){return p.score>=0.5&&p.bbox[2]*p.bbox[3]<=cv.width*cv.height*(parseFloat($('maxA').value)||100)/100&&(!allowed.length||allowed.indexOf(p.class)>=0)}).map(function(p){
    return {class_name:p.class,confidence:p.score,bbox:[p.bbox[0],p.bbox[1],p.bbox[0]+p.bbox[2],p.bbox[1]+p.bbox[3]]};
@@ -119,6 +123,7 @@ async function loop(my){
   show(r);draw();
   var now=performance.now();fps=0.8*fps+0.2*(1000/(now-last));last=now;
   $('sFps').textContent=fps.toFixed(1);
+  if(stepMode){var nx=video.currentTime+step;if(nx>=video.duration)break;await seekTo(nx)}
  }
  if(my==token){running=false;$('msg').textContent='انتهى. دخول '+$('sIn').textContent+' / خروج '+$('sOut').textContent}
 }
