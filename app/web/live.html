@@ -34,8 +34,8 @@ button,input{font-size:15px;padding:6px;margin:2px}
 <button id="bV">خط عمودي</button>
 <button id="bFlip">عكس الاتجاه</button>
 <button id="bCsv">⬇ تنزيل CSV</button> <span id="evN"></span>
-<button id="bCsv">⬇ تنزيل CSV</button> <span id="evN"></span>
 </div>
+<div>أقصى حجم للصندوق (% من الإطار): <input id="maxA" value="25" size="4" dir="ltr"></div>
 <div>الأصناف: <input id="cls" value="person,car,truck,bus,motorcycle,bicycle" dir="ltr" size="30"></div>
 <p id="msg">اضغط «الكاميرا» أو اختر فيديو. لخط مخصص اضغط نقطتين على الصورة.</p>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
@@ -75,7 +75,6 @@ function show(r){
  if(r.error){$('msg').textContent='خطأ: '+r.error;return}
  tracks=r.tracks||[];
  $('evN').textContent=(parseInt($('sIn').textContent)+parseInt($('sOut').textContent))+' حدث';
- $('evN').textContent=(parseInt($('sIn').textContent)+parseInt($('sOut').textContent))+' حدث';
  $('sIn').textContent=r.line_in;$('sOut').textContent=r.line_out;$('sTotal').textContent=r.total_counted;
 }
 function stopAll(){
@@ -89,7 +88,7 @@ async function start(kind,file){
  if(typeof cocoSsd==='undefined'){$('msg').textContent='تعذّر تحميل مكتبات الكشف من الإنترنت. تحقق من الاتصال ثم أعد تحميل الصفحة.';return}
  if(!model){
   var t0=Date.now(),tick=setInterval(function(){$('msg').textContent='جارٍ تحميل نموذج الكشف… '+Math.round((Date.now()-t0)/1000)+' ث'},1000);
-  try{model=await Promise.race([cocoSsd.load(),new Promise(function(_,rej){setTimeout(function(){rej(new Error('انتهت المهلة: تعذّر تحميل النموذج، تحقق من الإنترنت'))},90000)})])}
+  try{model=await Promise.race([cocoSsd.load(),new Promise(function(_,rej){setTimeout(function(){rej(new Error('انتهت المهلة: تعذّر تحميل النموذج، تحقق من الإنترنت'))},300000)})])}
   finally{clearInterval(tick)}
  }
  if(my!=token)return;
@@ -112,7 +111,7 @@ async function loop(my){
   if(video.ended)break;
   if(video.readyState<2||video.paused){await sleep(60);continue}
   var preds=await model.detect(video);
-  var dets=preds.filter(function(p){return p.score>=0.5&&(!allowed.length||allowed.indexOf(p.class)>=0)}).map(function(p){
+  var dets=preds.filter(function(p){return p.score>=0.5&&p.bbox[2]*p.bbox[3]<=cv.width*cv.height*(parseFloat($('maxA').value)||100)/100&&(!allowed.length||allowed.indexOf(p.class)>=0)}).map(function(p){
    return {class_name:p.class,confidence:p.score,bbox:[p.bbox[0],p.bbox[1],p.bbox[0]+p.bbox[2],p.bbox[1]+p.bbox[3]]};
   });
   var r=await post('/process-frame',{detections:dets,video_time:video.currentTime});
@@ -125,8 +124,7 @@ async function loop(my){
 }
 $('bCam').onclick=function(){start('cam')};
 $('file').onchange=function(e){if(e.target.files[0])start('file',e.target.files[0])};
-$('bCsv').onclick=function(){fetch('/events.csv').then(function(r){return r.text()}).then(function(t){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='crossings.csv';a.click();$('msg').textContent='تم تنزيل السجل ('+(t.trim().split('\\n').length-1)+' حدث)'})};
-$('bCsv').onclick=function(){fetch('/events.csv').then(function(r){return r.text()}).then(function(t){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='crossings.csv';a.click();$('msg').textContent='تم تنزيل السجل ('+(t.trim().split('\\n').length-1)+' حدث)'})};
+$('bCsv').onclick=function(){fetch('/events.csv').then(function(r){return r.text()}).then(function(t){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='crossings.csv';a.click();$('msg').textContent='تم تنزيل السجل ('+(t.trim().split('\n').length-1)+' حدث)'})};
 $('bStop').onclick=function(){stopAll();$('msg').textContent='تم الإيقاف'};
 $('bH').onclick=function(){var w=video.videoWidth,h=video.videoHeight;if(w)setLine([0,h/2,w,h/2])};
 $('bV').onclick=function(){var w=video.videoWidth,h=video.videoHeight;if(w)setLine([w/2,0,w/2,h])};
