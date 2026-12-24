@@ -31,7 +31,7 @@ class EventsTestCase(unittest.TestCase):
         status, ctype, csv_text = handle_api_request("GET", "/events.csv", pipeline=p)
         lines = csv_text.strip().splitlines()
         self.assertEqual((status, ctype.startswith("text/csv")), (200, True))
-        self.assertEqual(lines[0], "time,frame_index,line,direction,track_id,class_name")
+        self.assertEqual(lines[0], "time,frame_index,video_time,line,direction,track_id,class_name")
         self.assertEqual(len(lines), 2)
         self.assertIn(",gate,in,", lines[1])
         _, _, js = handle_api_request("GET", "/events", pipeline=p)

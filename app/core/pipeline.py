@@ -70,7 +70,12 @@ class VisionPipeline:
         self._frame_index = 0
         self._last_result = None
 
-    def process_frame(self, frame: Any = None, detections: List[Detection] | None = None) -> FrameAnalysisResult:
+    def process_frame(
+        self,
+        frame: Any = None,
+        detections: List[Detection] | None = None,
+        video_time: float | None = None,
+    ) -> FrameAnalysisResult:
         t0 = self.monitor.start_frame()
         raw_detections = detections if detections is not None else self.detector.detect(frame)
         tracked: List[TrackedObject] = self.tracker_counter.update(raw_detections)
@@ -79,7 +84,7 @@ class VisionPipeline:
             counter.update(tracked)
             for ev in counter.events[before:]:
                 if len(self.events) < 10000:
-                    self.events.append(dict(ev, frame_index=self._frame_index + 1, time=round(time.time(), 3)))
+                    self.events.append(dict(ev, frame_index=self._frame_index + 1, time=round(time.time(), 3), video_time=video_time))
         metrics = self.monitor.end_frame(t0)
 
         self._frame_index += 1

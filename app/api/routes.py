@@ -81,8 +81,8 @@ def handle_api_request(
         events = pipeline.events
         if clean_path == "/events":
             return 200, "application/json; charset=utf-8", json.dumps(events)
-        cols = ["time", "frame_index", "line", "direction", "track_id", "class_name"]
-        rows = [",".join(cols)] + [",".join(str(e.get(c, "")) for c in cols) for e in events]
+        cols = ["time", "frame_index", "video_time", "line", "direction", "track_id", "class_name"]
+        rows = [",".join(cols)] + [",".join("" if e.get(c) is None else str(e.get(c)) for c in cols) for e in events]
         return 200, "text/csv; charset=utf-8", "\n".join(rows) + "\n"
 
     if upper_method == "GET" and clean_path == "/metrics":
@@ -111,7 +111,9 @@ def handle_api_request(
                     )
                 )
 
-        result = pipeline.process_frame(frame=parsed.get("frame"), detections=detections)
+        vt = parsed.get("video_time")
+        video_time = round(float(vt), 2) if isinstance(vt, (int, float)) else None
+        result = pipeline.process_frame(frame=parsed.get("frame"), detections=detections, video_time=video_time)
         return 200, "application/json; charset=utf-8", json.dumps(result.to_dict())
 
     return 404, "application/json; charset=utf-8", json.dumps({"error": "Not found"})
