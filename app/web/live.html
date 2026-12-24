@@ -6,7 +6,8 @@
 <title>عدّ مباشر</title>
 <style>
 body{font-family:sans-serif;margin:8px;background:#111;color:#eee}
-.wrap{position:relative;max-width:640px;background:#000}
+.wrap{position:sticky;top:0;z-index:5;max-width:640px;background:#000}
+.evr{margin:3px 0;font-size:14px}
 video,canvas{width:100%;display:block}
 canvas{position:absolute;left:0;top:0;touch-action:none}
 button,input{font-size:15px;padding:6px;margin:2px}
@@ -39,6 +40,9 @@ button,input{font-size:15px;padding:6px;margin:2px}
 <div>خطوة الفيديو بالثواني (0 = تشغيل عادي): <input id="stepS" value="0.2" size="4" dir="ltr"></div>
 <div>الأصناف: <input id="cls" value="person,car,truck,bus,motorcycle,bicycle" dir="ltr" size="30"></div>
 <p id="msg">اضغط «الكاميرا» أو اختر فيديو. لخط مخصص اضغط نقطتين على الصورة.</p>
+<button id="bVer">🔍 مراجعة الأحداث</button>
+<div id="vSum"></div>
+<div id="evList"></div>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
 <script>
@@ -127,6 +131,19 @@ async function loop(my){
  }
  if(my==token){running=false;$('msg').textContent='انتهى. دخول '+$('sIn').textContent+' / خروج '+$('sOut').textContent}
 }
+var ev=[],ver={};
+function sumV(){var ok=0,bad=0;for(var k in ver){if(ver[k])ok++;else bad++}
+ $('vSum').textContent='راجعت '+(ok+bad)+' من '+ev.length+': صحيح '+ok+' / خطأ '+bad+(ok+bad?' ('+Math.round(100*ok/(ok+bad))+'% صحيح)':'')}
+async function showEv(i){
+ var e=ev[i];if(!video.src||e.video_time==null){$('msg').textContent='شغّل فيديو أولًا';return}
+ await seekTo(e.video_time);tracks=[];draw();
+ ctx.strokeStyle='#ff0';ctx.lineWidth=4;ctx.beginPath();ctx.arc(e.x,e.y,Math.max(20,cv.width/30),0,7);ctx.stroke();
+ $('msg').textContent='حدث '+(i+1)+': '+e.direction+' عند '+e.video_time+' ث'}
+function mark(i,v){ver[i]=v;$('m'+i).textContent=v?'✔':'✘';sumV()}
+$('bVer').onclick=function(){fetch('/events').then(function(r){return r.json()}).then(function(a){
+ ev=a;ver={};var h='';
+ a.forEach(function(e,i){h+='<div class="evr">'+(i+1)+') '+(e.video_time==null?'-':e.video_time+'ث')+' · '+e.direction+' · #'+e.track_id+' <button onclick="showEv('+i+')">👁</button> <button onclick="mark('+i+',1)">✔</button> <button onclick="mark('+i+',0)">✘</button> <span id="m'+i+'"></span></div>'});
+ $('evList').innerHTML=h||'لا أحداث';sumV()})};
 $('bCam').onclick=function(){start('cam')};
 $('file').onchange=function(e){if(e.target.files[0])start('file',e.target.files[0])};
 $('bCsv').onclick=function(){fetch('/events.csv').then(function(r){return r.text()}).then(function(t){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='crossings.csv';a.click();$('msg').textContent='تم تنزيل السجل ('+(t.trim().split('\n').length-1)+' حدث)'})};

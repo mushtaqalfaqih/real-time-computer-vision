@@ -57,7 +57,7 @@ class LineCounter:
             if direction is None:
                 continue
             self._crossed_ids.add(track.track_id)
-            self.events.append({"line": self.name, "direction": direction, "track_id": track.track_id, "class_name": track.class_name})
+            self.events.append({"line": self.name, "direction": direction, "track_id": track.track_id, "class_name": track.class_name, "x": round(center[0], 1), "y": round(center[1], 1)})
             if direction == "in":
                 self.in_count += 1
             else:
