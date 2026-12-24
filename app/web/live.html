@@ -24,13 +24,15 @@ button,input{font-size:15px;padding:6px;margin:2px}
 <div class="stat">أجسام فريدة <b id="sTotal">0</b></div>
 <div class="stat">FPS <b id="sFps">0</b></div>
 </div>
-<div class="wrap"><video id="v" playsinline muted></video><canvas id="cv"></canvas></div>
+<div class="wrap"><video id="v" playsinline muted></video><canvas id="cv"></canvas>
+<div id="revBar" style="display:none;padding:4px"><span id="revInfo"></span> <button id="rPrev">◀</button> <button id="rOk">✔ صحيح</button> <button id="rNo">✘ خطأ</button> <button id="rNext">▶</button></div></div>
 <div>
 <button id="bCam">📷 الكاميرا</button>
 <input id="file" type="file" accept="video/*">
 <button id="bStop">⏹ إيقاف</button>
 </div>
 <div>
+<button id="bDraw">✏ خط مخصص</button>
 <button id="bH">خط أفقي</button>
 <button id="bV">خط عمودي</button>
 <button id="bFlip">عكس الاتجاه</button>
@@ -131,7 +133,7 @@ async function loop(my){
  }
  if(my==token){running=false;$('msg').textContent='انتهى. دخول '+$('sIn').textContent+' / خروج '+$('sOut').textContent}
 }
-var ev=[],ver={};
+var ev=[],ver={},lineMode=false,ri=-1;
 function sumV(){var ok=0,bad=0;for(var k in ver){if(ver[k])ok++;else bad++}
  $('vSum').textContent='راجعت '+(ok+bad)+' من '+ev.length+': صحيح '+ok+' / خطأ '+bad+(ok+bad?' ('+Math.round(100*ok/(ok+bad))+'% صحيح)':'')}
 async function showEv(i){
@@ -143,7 +145,13 @@ function mark(i,v){ver[i]=v;$('m'+i).textContent=v?'✔':'✘';sumV()}
 $('bVer').onclick=function(){fetch('/events').then(function(r){return r.json()}).then(function(a){
  ev=a;ver={};var h='';
  a.forEach(function(e,i){h+='<div class="evr">'+(i+1)+') '+(e.video_time==null?'-':e.video_time+'ث')+' · '+e.direction+' · #'+e.track_id+' <button onclick="showEv('+i+')">👁</button> <button onclick="mark('+i+',1)">✔</button> <button onclick="mark('+i+',0)">✘</button> <span id="m'+i+'"></span></div>'});
- $('evList').innerHTML=h||'لا أحداث';sumV()})};
+ $('evList').innerHTML=h||'لا أحداث';sumV();if(a.length){$('revBar').style.display='block';revGo(0)}})};
+function revGo(i){if(!ev.length)return;ri=Math.max(0,Math.min(ev.length-1,i));showEv(ri);
+ $('revInfo').textContent=(ri+1)+'/'+ev.length+' · '+ev[ri].direction+' · '+ev[ri].video_time+'ث'+(ver[ri]===undefined?'':(ver[ri]?' ✔':' ✘'))}
+function revMark(v){if(ri<0)return;mark(ri,v);if(ri<ev.length-1)revGo(ri+1);else $('revInfo').textContent='انتهت: '+$('vSum').textContent}
+$('rPrev').onclick=function(){revGo(ri-1)};$('rNext').onclick=function(){revGo(ri+1)};
+$('rOk').onclick=function(){revMark(1)};$('rNo').onclick=function(){revMark(0)};
+$('bDraw').onclick=function(){lineMode=true;taps=[];draw();$('msg').textContent='اضغط نقطتين على الصورة لرسم الخط'};
 $('bCam').onclick=function(){start('cam')};
 $('file').onchange=function(e){if(e.target.files[0])start('file',e.target.files[0])};
 $('bCsv').onclick=function(){fetch('/events.csv').then(function(r){return r.text()}).then(function(t){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='crossings.csv';a.click();$('msg').textContent='تم تنزيل السجل ('+(t.trim().split('\n').length-1)+' حدث)'})};
@@ -152,10 +160,10 @@ $('bH').onclick=function(){var w=video.videoWidth,h=video.videoHeight;if(w)setLi
 $('bV').onclick=function(){var w=video.videoWidth,h=video.videoHeight;if(w)setLine([w/2,0,w/2,h])};
 $('bFlip').onclick=function(){if(lineArr)setLine([lineArr[2],lineArr[3],lineArr[0],lineArr[1]])};
 cv.addEventListener('pointerdown',function(e){
- if(!video.videoWidth)return;
+ if(!video.videoWidth||!lineMode)return;
  var r=cv.getBoundingClientRect();
  taps.push([(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]);
- if(taps.length==2){var t=taps;taps=[];setLine([t[0][0],t[0][1],t[1][0],t[1][1]]);$('msg').textContent='تم تعيين الخط (بدأ العدّ من جديد)'}
+ if(taps.length==2){var t=taps;taps=[];lineMode=false;setLine([t[0][0],t[0][1],t[1][0],t[1][1]]);$('msg').textContent='تم تعيين الخط (بدأ العدّ من جديد)'}
  else{$('msg').textContent='اضغط النقطة الثانية للخط';draw()}
 });
 window.onunhandledrejection=function(e){$('msg').textContent='خطأ: '+((e.reason&&e.reason.message)||e.reason)};
