@@ -35,8 +35,10 @@ def bbox_center(bbox) -> Point:
 class LineCounter:
     """Counts each track ID once, on its first crossing, as 'in' or 'out'."""
 
-    def __init__(self, line: CountingLine) -> None:
+    def __init__(self, line: CountingLine, name: str = "line") -> None:
         self.line = line
+        self.name = name
+        self.events: List[Dict] = []
         self._last_centers: Dict[int, Point] = {}
         self._crossed_ids: Set[int] = set()
         self.in_count = 0
@@ -55,6 +57,7 @@ class LineCounter:
             if direction is None:
                 continue
             self._crossed_ids.add(track.track_id)
+            self.events.append({"line": self.name, "direction": direction, "track_id": track.track_id, "class_name": track.class_name})
             if direction == "in":
                 self.in_count += 1
             else:

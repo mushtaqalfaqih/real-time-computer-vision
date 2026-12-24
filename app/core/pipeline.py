@@ -1,3 +1,4 @@
+import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, Iterable, List
 
@@ -45,13 +46,14 @@ class VisionPipeline:
         self.line_counters = self._make_counters(counting_line, counting_lines)
         self._frame_index = 0
         self._last_result: FrameAnalysisResult | None = None
+        self.events: List[Dict[str, Any]] = []
 
     @staticmethod
     def _make_counters(counting_line, counting_lines) -> Dict[str, LineCounter]:
         lines: Dict[str, CountingLine] = dict(counting_lines or {})
         if counting_line is not None:
             lines.setdefault("default", counting_line)
-        return {name: LineCounter(line) for name, line in lines.items()}
+        return {name: LineCounter(line, name) for name, line in lines.items()}
 
     def reset(
         self,
@@ -63,6 +65,7 @@ class VisionPipeline:
             self.roi = roi
         self.tracker_counter = ObjectTrackerCounter(iou_threshold=self._iou_threshold, roi=self.roi)
         self.monitor = PerformanceMonitor(window_size=self._window_size)
+        self.events = []
         self.line_counters = self._make_counters(counting_line, counting_lines)
         self._frame_index = 0
         self._last_result = None
@@ -72,7 +75,11 @@ class VisionPipeline:
         raw_detections = detections if detections is not None else self.detector.detect(frame)
         tracked: List[TrackedObject] = self.tracker_counter.update(raw_detections)
         for counter in self.line_counters.values():
+            before = len(counter.events)
             counter.update(tracked)
+            for ev in counter.events[before:]:
+                if len(self.events) < 10000:
+                    self.events.append(dict(ev, frame_index=self._frame_index + 1, time=round(time.time(), 3)))
         metrics = self.monitor.end_frame(t0)
 
         self._frame_index += 1

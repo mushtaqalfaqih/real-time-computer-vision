@@ -33,6 +33,8 @@ button,input{font-size:15px;padding:6px;margin:2px}
 <button id="bH">خط أفقي</button>
 <button id="bV">خط عمودي</button>
 <button id="bFlip">عكس الاتجاه</button>
+<button id="bCsv">⬇ تنزيل CSV</button> <span id="evN"></span>
+<button id="bCsv">⬇ تنزيل CSV</button> <span id="evN"></span>
 </div>
 <div>الأصناف: <input id="cls" value="person,car,truck,bus,motorcycle,bicycle" dir="ltr" size="30"></div>
 <p id="msg">اضغط «الكاميرا» أو اختر فيديو. لخط مخصص اضغط نقطتين على الصورة.</p>
@@ -72,6 +74,8 @@ function draw(){
 function show(r){
  if(r.error){$('msg').textContent='خطأ: '+r.error;return}
  tracks=r.tracks||[];
+ $('evN').textContent=(parseInt($('sIn').textContent)+parseInt($('sOut').textContent))+' حدث';
+ $('evN').textContent=(parseInt($('sIn').textContent)+parseInt($('sOut').textContent))+' حدث';
  $('sIn').textContent=r.line_in;$('sOut').textContent=r.line_out;$('sTotal').textContent=r.total_counted;
 }
 function stopAll(){
@@ -121,6 +125,8 @@ async function loop(my){
 }
 $('bCam').onclick=function(){start('cam')};
 $('file').onchange=function(e){if(e.target.files[0])start('file',e.target.files[0])};
+$('bCsv').onclick=function(){fetch('/events.csv').then(function(r){return r.text()}).then(function(t){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='crossings.csv';a.click();$('msg').textContent='تم تنزيل السجل ('+(t.trim().split('\\n').length-1)+' حدث)'})};
+$('bCsv').onclick=function(){fetch('/events.csv').then(function(r){return r.text()}).then(function(t){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='crossings.csv';a.click();$('msg').textContent='تم تنزيل السجل ('+(t.trim().split('\\n').length-1)+' حدث)'})};
 $('bStop').onclick=function(){stopAll();$('msg').textContent='تم الإيقاف'};
 $('bH').onclick=function(){var w=video.videoWidth,h=video.videoHeight;if(w)setLine([0,h/2,w,h/2])};
 $('bV').onclick=function(){var w=video.videoWidth,h=video.videoHeight;if(w)setLine([w/2,0,w/2,h])};

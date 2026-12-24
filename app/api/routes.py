@@ -77,6 +77,14 @@ def handle_api_request(
         pipeline.reset(counting_line=line, counting_lines=lines, roi=roi)
         return 200, "application/json; charset=utf-8", json.dumps({"status": "reset"})
 
+    if upper_method == "GET" and clean_path in ("/events", "/events.csv"):
+        events = pipeline.events
+        if clean_path == "/events":
+            return 200, "application/json; charset=utf-8", json.dumps(events)
+        cols = ["time", "frame_index", "line", "direction", "track_id", "class_name"]
+        rows = [",".join(cols)] + [",".join(str(e.get(c, "")) for c in cols) for e in events]
+        return 200, "text/csv; charset=utf-8", "\n".join(rows) + "\n"
+
     if upper_method == "GET" and clean_path == "/metrics":
         return 200, "application/json; charset=utf-8", json.dumps(pipeline.last_result)
 
